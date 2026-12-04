@@ -1,6 +1,7 @@
 
-import subprocess
+import subprocess  # nosec B404
 import sys
+
 from prefect import task, flow
 
 from main import (
@@ -20,9 +21,16 @@ MODEL_FILE = "classifier.joblib"
 @task
 def install_dependencies():
     subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"],
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "-r",
+            "requirements.txt"
+        ],
         check=True
-    )
+    )  # nosec B603
 
 
 @task
@@ -48,6 +56,25 @@ def load_model_task():
 @task
 def evaluate_model_task(model, X_test, y_test):
     return evaluate_model(model, X_test, y_test)
+
+
+# ---------------- TASK API ----------------
+
+@task(name="Lancer FastAPI")
+def start_api(host="0.0.0.0", port=8000):
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app:app",
+            "--host",
+            host,
+            "--port",
+            str(port)
+        ],
+        check=True
+    )  # nosec B603
 
 
 # ---------------- FLOW ALL ----------------
@@ -77,6 +104,8 @@ def train():
 
     model = train_model_task(X_train, y_train)
 
+    save_model_task(model)
+
 
 # ---------------- FLOW EVALUATE ----------------
 
@@ -90,9 +119,17 @@ def evaluate():
     evaluate_model_task(model, X_test, y_test)
 
 
+# ---------------- FLOW API ----------------
+
+@flow(name="api")
+def api():
+    start_api()
+
+
 # ---------------- EXECUTION ----------------
 
 if __name__ == "__main__":
+
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -100,7 +137,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--flow",
         required=True,
-        choices=["all", "train", "evaluate"]
+        choices=["all", "train", "evaluate", "api"]
     )
 
     args = parser.parse_args()
@@ -113,4 +150,7 @@ if __name__ == "__main__":
 
     elif args.flow == "evaluate":
         evaluate()
+
+    elif args.flow == "api":
+        api()
 
